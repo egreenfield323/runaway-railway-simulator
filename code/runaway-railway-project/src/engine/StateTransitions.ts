@@ -7,6 +7,7 @@ type StateTransition = {
 }
 
 const LEGAL_TRANSITIONS: StateTransition[] = [
+  // Normal flow
   { from: VehicleState.IDLE, to: VehicleState.LOADING, allowed: true },
   { from: VehicleState.IDLE, to: VehicleState.NAVIGATING, allowed: true },
   { from: VehicleState.LOADING, to: VehicleState.DISPATCHING, allowed: true },
@@ -14,15 +15,24 @@ const LEGAL_TRANSITIONS: StateTransition[] = [
   { from: VehicleState.NAVIGATING, to: VehicleState.STOPPED, allowed: true },
   { from: VehicleState.NAVIGATING, to: VehicleState.UNLOADING, allowed: true },
   { from: VehicleState.STOPPED, to: VehicleState.NAVIGATING, allowed: true },
+  { from: VehicleState.STOPPED, to: VehicleState.IDLE, allowed: true }, // Reset from stopped
   { from: VehicleState.UNLOADING, to: VehicleState.IDLE, allowed: true },
   
-  // emergency stop can happen from any state
+  // Allow staying in same state (for reset safety)
+  { from: VehicleState.IDLE, to: VehicleState.IDLE, allowed: true },
+  
+  // E-stop can happen from ANY state
   { from: VehicleState.IDLE, to: VehicleState.EMERGENCY_STOP, allowed: true },
   { from: VehicleState.LOADING, to: VehicleState.EMERGENCY_STOP, allowed: true },
   { from: VehicleState.DISPATCHING, to: VehicleState.EMERGENCY_STOP, allowed: true },
   { from: VehicleState.NAVIGATING, to: VehicleState.EMERGENCY_STOP, allowed: true },
   { from: VehicleState.STOPPED, to: VehicleState.EMERGENCY_STOP, allowed: true },
   { from: VehicleState.UNLOADING, to: VehicleState.EMERGENCY_STOP, allowed: true },
+  { from: VehicleState.EMERGENCY_STOP, to: VehicleState.EMERGENCY_STOP, allowed: true },
+  
+  // Resume from E-stop
+  { from: VehicleState.EMERGENCY_STOP, to: VehicleState.NAVIGATING, allowed: true },
+  { from: VehicleState.EMERGENCY_STOP, to: VehicleState.IDLE, allowed: true },
 ]
 
 export class StateTransitionGuard {

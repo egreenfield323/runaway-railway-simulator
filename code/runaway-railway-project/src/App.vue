@@ -5,9 +5,13 @@ import { BlockSystem } from "./engine/BlockSystem";
 import { RideController } from "./engine/RideController";
 import { ShowController } from "./engine/ShowController";
 import { Vehicle } from "./engine/Vehicle";
+import { Train } from "./engine/Train";
 import { SimulationLoop } from "./engine/SimulationLoop";
 import { CanvasRenderer } from "./renderer/CanvasRenderer";
 import { createRunawayRailwayBlocks, VEHICLE_PATHS } from "./data/blocks";
+import BlockPanel from "./ui/BlockPanel.vue";
+import CueMonitor from "./ui/CueMonitor.vue";
+import ControlPanel from "./ui/ControlPanel.vue";
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const rideRef = ref<RideController | null>(null);
@@ -20,17 +24,26 @@ const vehicleStats = ref<
   }>
 >([]);
 
+const blocks = ref<any[]>([]);
+
+// Create bus BEFORE mounting to ensure CueMonitor can access it
+const bus = new EventBus();
+(window as any).bus = bus;
+
 onMounted(() => {
-  const bus = new EventBus();
-  const blocks = new BlockSystem();
+  const blockSystem = new BlockSystem();
 
-  createRunawayRailwayBlocks().forEach((block) => blocks.addBlock(block));
+  createRunawayRailwayBlocks().forEach((block) => blockSystem.addBlock(block));
 
-  const ride = new RideController(blocks, bus);
+  blocks.value = Array.from(blockSystem.blocks.values());
+
+  const ride = new RideController(blockSystem, bus);
   rideRef.value = ride;
   new ShowController(bus);
 
-  // Validate paths exist
+  console.log("[APP] RideController created:", ride);
+  console.log("[APP] rideRef.value:", rideRef.value);
+
   if (VEHICLE_PATHS.length < 4) {
     console.error("[ERROR] Not enough vehicle paths defined");
     return;
@@ -46,22 +59,22 @@ onMounted(() => {
     return;
   }
 
-  // Create a 4-vehicle train with NO delays - they move together
-  ride.addVehicle(new Vehicle("V1", path1, 0));
-  ride.addVehicle(new Vehicle("V2", path2, 0));
-  ride.addVehicle(new Vehicle("V3", path3, 0));
-  ride.addVehicle(new Vehicle("V4", path4, 0));
+  const v1 = new Vehicle("V1", path1, 0);
+  const v2 = new Vehicle("V2", path2, 0);
+  const v3 = new Vehicle("V3", path3, 0);
+  const v4 = new Vehicle("V4", path4, 0);
+
+  const train = new Train("TRAIN_1", [v1, v2, v3, v4]);
+  ride.addTrain(train);
 
   ride.dispatchAll();
 
   const ctx = canvasRef.value!.getContext("2d")!;
-  const renderer = new CanvasRenderer(ctx, ride, blocks);
+  const renderer = new CanvasRenderer(ctx, ride, blockSystem);
 
   new SimulationLoop((dt) => {
     ride.update(dt);
     renderer.draw();
-
-    // Update vehicle stats
     updateVehicleStats();
   }).start();
 });
@@ -116,9 +129,17 @@ function getVehicleStateColor(state: string): string {
       Mickey & Minnie's Runaway Railway - Ride Control Simulator
     </h1>
 
-    <div style="display: flex; gap: 20px">
-      <!-- Canvas -->
-      <div style="flex: 1">
+    <div
+      style="display: grid; grid-template-columns: 300px 1fr 300px; gap: 20px"
+    >
+      <!-- Left Sidebar - Control Panel -->
+      <div style="display: flex; flex-direction: column; gap: 20px">
+        <ControlPanel v-if="rideRef" :rideController="rideRef" />
+        <BlockPanel :blocks="blocks" />
+      </div>
+
+      <!-- Center - Canvas -->
+      <div>
         <canvas
           ref="canvasRef"
           width="1400"
@@ -134,77 +155,82 @@ function getVehicleStateColor(state: string): string {
         />
       </div>
 
-      <!-- Vehicle Stats Panel -->
-      <div
-        style="
-          width: 300px;
-          background: #1e293b;
-          border: 2px solid #334155;
-          border-radius: 8px;
-          padding: 20px;
-          font-family: monospace;
-          color: #e2e8f0;
-        "
-      >
-        <h2
-          style="
-            color: #3b82f6;
-            margin-top: 0;
-            font-size: 18px;
-            margin-bottom: 20px;
-          "
-        >
-          Vehicle Status
-        </h2>
-
+      <!-- Right Sidebar - Stats and Events -->
+      <div style="display: flex; flex-direction: column; gap: 20px">
+        <!-- Vehicle Stats -->
         <div
-          v-for="vehicle in vehicleStats"
-          :key="vehicle.id"
           style="
-            background: #0f172a;
-            border-radius: 6px;
-            padding: 15px;
-            margin-bottom: 15px;
+            background: #1e293b;
+            border: 2px solid #334155;
+            border-radius: 8px;
+            padding: 20px;
+            font-family: monospace;
+            color: #e2e8f0;
           "
-          :style="{
-            borderLeft: `4px solid ${getVehicleBorderColor(vehicle.state)}`,
-          }"
         >
-          <div
+          <h2
             style="
-              font-size: 16px;
-              font-weight: bold;
-              margin-bottom: 10px;
               color: #3b82f6;
+              margin-top: 0;
+              font-size: 18px;
+              margin-bottom: 20px;
             "
           >
-            {{ vehicle.id }}
-          </div>
+            Vehicle Status
+          </h2>
 
-          <div style="margin-bottom: 8px">
-            <span style="color: #94a3b8">State:</span>
-            <span
-              style="font-weight: bold; margin-left: 8px"
-              :style="{ color: getVehicleStateColor(vehicle.state) }"
+          <div
+            v-for="vehicle in vehicleStats"
+            :key="vehicle.id"
+            style="
+              background: #0f172a;
+              border-radius: 6px;
+              padding: 15px;
+              margin-bottom: 15px;
+            "
+            :style="{
+              borderLeft: `4px solid ${getVehicleBorderColor(vehicle.state)}`,
+            }"
+          >
+            <div
+              style="
+                font-size: 16px;
+                font-weight: bold;
+                margin-bottom: 10px;
+                color: #3b82f6;
+              "
             >
-              {{ vehicle.state }}
-            </span>
-          </div>
+              {{ vehicle.id }}
+            </div>
 
-          <div style="margin-bottom: 8px">
-            <span style="color: #94a3b8">Block:</span>
-            <span style="color: #e2e8f0; margin-left: 8px; font-size: 12px">
-              {{ vehicle.currentBlock }}
-            </span>
-          </div>
+            <div style="margin-bottom: 8px">
+              <span style="color: #94a3b8">State:</span>
+              <span
+                style="font-weight: bold; margin-left: 8px"
+                :style="{ color: getVehicleStateColor(vehicle.state) }"
+              >
+                {{ vehicle.state }}
+              </span>
+            </div>
 
-          <div>
-            <span style="color: #94a3b8">Position:</span>
-            <span style="color: #e2e8f0; margin-left: 8px">
-              {{ vehicle.position }}
-            </span>
+            <div style="margin-bottom: 8px">
+              <span style="color: #94a3b8">Block:</span>
+              <span style="color: #e2e8f0; margin-left: 8px; font-size: 12px">
+                {{ vehicle.currentBlock }}
+              </span>
+            </div>
+
+            <div>
+              <span style="color: #94a3b8">Position:</span>
+              <span style="color: #e2e8f0; margin-left: 8px">
+                {{ vehicle.position }}
+              </span>
+            </div>
           </div>
         </div>
+
+        <!-- Event Monitor -->
+        <CueMonitor />
       </div>
     </div>
   </div>
